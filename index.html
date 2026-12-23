@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>El Ecosistema de Sueños — Multianual</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --naval: #1F2D3D;
+      --naval-light: #2B3A4A;
+      --bg: #F4F6F8;
+      --white: #FFFFFF;
+      --border: #DCE2E8;
+      --text: #1F2D3D;
+      --muted: #5C6B7A;
+      --proposito: #1F2D3D;
+      --entorno: #2E5A4C;
+      --mente: #8A6A3E;
+      --cuerpo: #3D5A73;
+      --danger: #9B3A3A;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+
+    /* LOGIN SCREEN */
+    #auth-screen {
+      position: fixed; inset: 0; background: var(--naval);
+      display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 100;
+    }
+    .auth-card {
+      background: var(--white); width: 100%; max-width: 400px; border-radius: 12px;
+      padding: 36px 28px; box-shadow: 0 20px 50px rgba(0,0,0,0.25);
+    }
+    .auth-card h1 { font-size: 22px; color: var(--naval); margin-bottom: 6px; }
+    .auth-card p { font-size: 13px; color: var(--muted); margin-bottom: 24px; }
+    .field { margin-bottom: 14px; }
+    .field label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 5px; }
+    .field input, .field select, .field textarea {
+      width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px;
+      font-size: 14px; color: var(--text); background: var(--white); outline: none;
+    }
+    .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--naval); }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 9px 14px; border-radius: 6px; font-size: 13px; font-weight: 600;
+      border: 1px solid transparent; cursor: pointer; transition: 0.15s;
+    }
+    .btn-primary { background: var(--naval); color: var(--white); width: 100%; }
+    .btn-primary:hover { background: var(--naval-light); }
+    .btn-outline { background: var(--white); color: var(--naval); border-color: var(--border); }
+    .btn-outline:hover { background: #EEF2F5; }
+    .btn-danger { background: var(--white); color: var(--danger); border-color: #E5C8C8; }
+    .btn-danger:hover { background: #FBF2F2; }
+    .btn-sm { padding: 6px 10px; font-size: 12px; width: auto; }
+    .error-msg { color: var(--danger); font-size: 12px; margin-top: 10px; min-height: 16px; }
+
+    /* HEADER */
+    header {
+      background: var(--naval); color: var(--white); padding: 12px 20px;
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand h1 { font-size: 16px; font-weight: 600; letter-spacing: 0.3px; }
+    .year-controls { display: flex; align-items: center; gap: 6px; }
+    .year-controls select {
+      background: var(--naval-light); color: var(--white); border: 1px solid rgba(255,255,255,0.2);
+      padding: 5px 10px; border-radius: 6px; font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    .header-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .header-actions .btn { background: rgba(255,255,255,0.1); color: var(--white); border-color: rgba(255,255,255,0.18); width: auto; }
+    .header-actions .btn:hover, .header-actions .btn.active { background: var(--white); color: var(--naval); }
+
+    /* LAYOUT */
+    .workspace { display: flex; flex: 1; min-height: 0; }
+    .main-view { flex: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; align-items: center; }
+    .sidebar {
+      width: 340px; background: var(--white); border-left: 1px solid var(--border);
+      padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 20px;
+    }
+    @media (max-width: 960px) {
+      .workspace { flex-direction: column; }
+      .sidebar { width: 100%; border-left: none; border-top: 1px solid var(--border); }
+    }
+
+    /* MAP */
+    .map-container { width: 100%; max-width: 720px; aspect-ratio: 1 / 1; background: var(--white); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+    svg#ecosystem-map { width: 100%; height: 100%; display: block; }
+    .node-circle { cursor: pointer; transition: opacity 0.2s, transform 0.15s; }
+    .node-circle:hover { opacity: 0.88; }
+    .node-label { font-size: 10.5px; font-weight: 600; fill: #1F2D3D; pointer-events: none; text-anchor: middle; }
+    .conn-line { stroke: #B8C4CF; stroke-width: 1.5; stroke-dasharray: 4 3; opacity: 0.45; transition: 0.2s; pointer-events: none; }
+    .conn-line.highlight { stroke: var(--naval); stroke-width: 2.5; stroke-dasharray: none; opacity: 1; }
+
+    /* CARDS VIEW */
+    .cards-grid { width: 100%; max-width: 1040px; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+    .pillar-col { background: var(--white); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }
+    .pillar-head { color: var(--white); padding: 12px 14px; font-size: 14px; font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+    .pillar-body { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+    .ring-group-title { font-size: 10px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--muted); font-weight: 700; margin-top: 4px; }
+    .node-card {
+      border: 1px solid var(--border); border-radius: 6px; padding: 10px; cursor: pointer; background: #FAFBFC;
+      transition: 0.15s;
+    }
+    .node-card:hover { border-color: var(--naval); background: var(--white); }
+    .node-card-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .node-card-title { font-size: 13px; font-weight: 600; }
+    .node-card-meta { font-size: 11px; color: var(--muted); margin-top: 4px; }
+    .mini-bar { height: 5px; background: #E3E8EE; border-radius: 3px; overflow: hidden; margin-top: 6px; }
+    .mini-bar > div { height: 100%; background: var(--naval); }
+
+    /* SIDEBAR METRICS & EDITOR */
+    .panel { border-bottom: 1px solid var(--border); padding-bottom: 16px; }
+    .panel:last-child { border-bottom: none; padding-bottom: 0; }
+    .panel h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.7px; color: var(--muted); margin-bottom: 10px; }
+    .metric-row { margin-bottom: 10px; }
+    .metric-head { display: flex; justify-content: space-between; font-size: 12px; font-weight: 600; margin-bottom: 4px; }
+    .bar { height: 7px; background: #E6EBF0; border-radius: 4px; overflow: hidden; }
+    .bar-fill { height: 100%; background: var(--naval); transition: width 0.25s; }
+    .status-pill {
+      display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 99px;
+      background: #E9EEF3; color: var(--naval); font-weight: 600;
+    }
+    .empty-state {
+      background: var(--white); border: 1px solid var(--border); border-radius: 12px;
+      padding: 40px 24px; max-width: 520px; text-align: center; margin-top: 40px;
+    }
+    .empty-state h2 { font-size: 18px; margin-bottom: 8px; color: var(--naval); }
+    .empty-state p { font-size: 14px; color: var(--muted); margin-bottom: 20px; line-height: 1.5; }
+    .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .hidden { display: none !important; }
+    .sync-badge { font-size: 11px; opacity: 0.85; }
+  </style>
+</head>
+<body>
+
+<!-- PANTALLA DE LOGIN -->
+<div id="auth-screen">
+  <div class="auth-card">
+    <h1>El Ecosistema de Sueños</h1>
+    <p>Acceso privado conectado a tu base de datos Supabase.</p>
+    <form id="login-form">
+      <div class="field">
+        <label>Correo electrónico</label>
+        <input type="email" id="login-email" value="rafaelvdls@gmail.com" required />
+      </div>
+      <div class="field">
+        <label>Contraseña</label>
+        <input type="password" id="login-password" placeholder="Tu contraseña" required />
+      </div>
+      <button type="submit" class="btn btn-primary" id="login-btn">Iniciar sesión</button>
+      <div class="error-msg" id="auth-error"></div>
+    </form>
+  </div>
+</div>
+
+<!-- APP PRINCIPAL -->
+<header id="app-header" class="hidden">
+  <div class="brand">
+    <h1>Ecosistema de Sueños</h1>
+    <div class="year-controls">
+      <select id="year-select" title="Seleccionar año"></select>
+      <button class="btn btn-sm" id="btn-new-year" title="Crear o clonar año">+ Año</button>
+    </div>
+    <span class="sync-badge" id="sync-status">Sincronizado</span>
+  </div>
+  <div class="header-actions">
+    <button class="btn btn-sm active" id="view-map-btn">Mapa</button>
+    <button class="btn btn-sm" id="view-cards-btn">Tarjetas</button>
+    <button class="btn btn-sm" id="btn-add-node">+ Nodo</button>
+    <button class="btn btn-sm" id="btn-export">Exportar JSON</button>
+    <button class="btn btn-sm" id="btn-logout">Salir</button>
+  </div>
+</header>
+
+<div class="workspace hidden" id="app-workspace">
+  <main class="main-view">
+    <div id="empty-state" class="empty-state hidden">
+      <h2>Aún no tienes un ecosistema cargado</h2>
+      <p>Puedes iniciar tu ciclo 2027 en un clic con todo lo que definimos: Dios en el centro, Benes Pharma rentable y consolidada con Servio Tulio, tu hijo con Angely, el hogar y descanso para tus padres, el fondo de gratitud, Mente y Cuerpo.</p>
+      <button class="btn btn-primary" id="btn-seed-2027">Cargar mi Ecosistema 2027</button>
+    </div>
+
+    <div class="map-container" id="map-view">
+      <svg id="ecosystem-map" viewBox="0 0 700 700"></svg>
+    </div>
+
+    <div class="cards-grid hidden" id="cards-view"></div>
+  </main>
+
+  <aside class="sidebar">
+    <div class="panel">
+      <h2>Métricas de Bienestar (<span id="metric-year-label">2027</span>)</h2>
+      <div class="metric-row">
+        <div class="metric-head"><span>Hábitos hoy (Raíces)</span><span id="m-habits">0%</span></div>
+        <div class="bar"><div class="bar-fill" id="bar-habits" style="width:0%"></div></div>
+      </div>
+      <div class="metric-row">
+        <div class="metric-head"><span>Avance Acciones (Anillo 2)</span><span id="m-actions">0%</span></div>
+        <div class="bar"><div class="bar-fill" id="bar-actions" style="width:0%"></div></div>
+      </div>
+      <div id="pillar-metrics"></div>
+    </div>
+
+    <div class="panel" id="editor-panel">
+      <h2 id="editor-title">Inspector</h2>
+      <div id="editor-content">
+        <p style="font-size:13px;color:var(--muted);">Haz clic en <strong>El Núcleo</strong> o en cualquier nodo del mapa o de las tarjetas para editarlo, marcar tu hábito de hoy o actualizar tu avance.</p>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<script>
+  // ====== CONFIGURACIÓN SUPABASE ======
+  const SUPABASE_URL = "https://kxnrlepxpbcrkepnbiwe.supabase.co";
+  const SUPABASE_KEY = "sb_publishable_SlZche-8k2YJ5C_ElhYcpg_ohkWHf8j";
+  const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+  const PILLARS = {
+    proposito: { label: "Propósito", color: "#1F2D3D" },
+    entorno:   { label: "Entorno",   color: "#2E5A4C" },
+    mente:     { label: "Mente",     color: "#8A6A3E" },
+    cuerpo:    { label: "Cuerpo",    color: "#3D5A73" }
+  };
+  const RING_LABELS = { 1: "Anillo 1 · Raíces (Hábito diario)", 2: "Anillo 2 · Acciones", 3: "Anillo 3 · Horizontes" };
+
+  const todayISO = () => new Date().toISOString().slice(0, 10);
+
+  let state = {
+    user: null,
+    years: [],
+    currentYear: null,
+    nodes: [],
+    logsToday: {},
+    view: "map",
+    selected: null
+  };
+
+  // ====== SEED 2027 ======
+  const SEED_2027_CORE = {
+    year: 2027,
+    core_phrase: "Con Dios como el centro de nuestra familia: construir con disciplina, claridad y paz; liderar mi empresa, honrar a mis padres y formar mi hogar.",
+    values_list: ["Fe", "Familia", "Disciplina", "Paz"]
+  };
+
+  const SEED_2027_NODES = [
+    // PROPÓSITO
+    { pillar: "proposito", ring: 3, title: "Dios en el centro", description: "Relación más cercana con Dios que guíe mis decisiones como hombre, líder y cabeza de hogar.", progress: 0 },
+    { pillar: "proposito", ring: 3, title: "Crecimiento rentable", description: "Hacer que Benes Pharma tenga un crecimiento sostenido y rentable, con flujo saludable.", progress: 0 },
+    { pillar: "proposito", ring: 3, title: "Consolidar Benes Pharma", description: "Comprar acciones pendientes y consolidar la empresa solo con Servio Tulio y yo como dueños y fundadores.", progress: 0 },
+    { pillar: "proposito", ring: 2, title: "Plan comercial y médico", description: "Seguimiento mensual de metas por médico, producto y territorio para asegurar rentabilidad.", progress: 15 },
+    { pillar: "proposito", ring: 2, title: "Delegación y tablero", description: "Estructurar delegación operativa, automatizaciones y control de indicadores.", progress: 20 },
+    { pillar: "proposito", ring: 2, title: "Compra de acciones", description: "Negociar, financiar y formalizar la compra de acciones de los socios restantes.", progress: 10 },
+    { pillar: "proposito", ring: 2, title: "Estudio bíblico", description: "Estudio enfocado en la vida diaria, el matrimonio y la crianza.", progress: 10 },
+    { pillar: "proposito", ring: 1, title: "Oración y lectura", description: "Momento diario de oración, gratitud y lectura bíblica.", progress: 0 },
+    { pillar: "proposito", ring: 1, title: "KPIs diarios (15 min)", description: "Revisión diaria de ventas, flujo de caja y pendientes clave.", progress: 0 },
+
+    // ENTORNO
+    { pillar: "entorno", ring: 3, title: "Hogar y nuestro hijo", description: "Hogar sereno junto a Angely y su hijo, preparando el camino para recibir a nuestro hijo.", progress: 0 },
+    { pillar: "entorno", ring: 3, title: "Hogar para mis padres", description: "Dar a Altagracia y José Rafael un hogar cerca de mí y liberar a mi madre de quehaceres domésticos.", progress: 0 },
+    { pillar: "entorno", ring: 3, title: "Fondo de Gratitud", description: "Pagar y agradecer monetariamente, sin presiones, a quienes me prestaron dinero devolviendo un poco más.", progress: 0 },
+    { pillar: "entorno", ring: 2, title: "Mudanza familiar", description: "Concretar la mudanza y diseño minimalista del nuevo espacio.", progress: 10 },
+    { pillar: "entorno", ring: 2, title: "Vivienda y apoyo padres", description: "Definir y presupuestar vivienda cercana y apoyo doméstico para mi madre.", progress: 5 },
+    { pillar: "entorno", ring: 2, title: "Planificar llegada hijo", description: "Alinear con Angely tiempos, salud, finanzas y espacio.", progress: 5 },
+    { pillar: "entorno", ring: 2, title: "Lista y fondo Gratitud", description: "Organizar cada préstamo pendiente con su extra de agradecimiento.", progress: 10 },
+    { pillar: "entorno", ring: 1, title: "Tiempo sin pantallas", description: "Espacio diario para compartir en familia y orar juntos.", progress: 0 },
+    { pillar: "entorno", ring: 1, title: "Llamada / visita padres", description: "Atención constante de calidad con mis padres.", progress: 0 },
+    { pillar: "entorno", ring: 1, title: "Ahorro y orden", description: "Seguimiento disciplinado de finanzas personales y ahorro.", progress: 0 },
+
+    // MENTE
+    { pillar: "mente", ring: 3, title: "Visión directiva", description: "Elevar mi comunicación, estrategia y toma de decisiones con aprendizaje continuo.", progress: 0 },
+    { pillar: "mente", ring: 2, title: "Lectura estratégica", description: "Libros y audiolibros de estrategia, psicología y liderazgo.", progress: 15 },
+    { pillar: "mente", ring: 2, title: "Automatizaciones", description: "Seguir construyendo herramientas internas para optimizar Benes Pharma.", progress: 25 },
+    { pillar: "mente", ring: 1, title: "Lectura diaria (20 min)", description: "Lectura o estudio enfocado cada día.", progress: 0 },
+    { pillar: "mente", ring: 1, title: "Agenda semanal", description: "Proteger tiempo de Dios, familia, descanso y trabajo.", progress: 0 },
+
+    // CUERPO
+    { pillar: "cuerpo", ring: 3, title: "Fuerza y energía", description: "Físico fuerte, masa muscular, alta energía y descanso real.", progress: 0 },
+    { pillar: "cuerpo", ring: 2, title: "Constancia en pesas", description: "Sostener la rutina de entrenamiento de fuerza sin abandonar.", progress: 20 },
+    { pillar: "cuerpo", ring: 2, title: "Nutrición y creatina", description: "Cuidar alimentación, proteína y creatina de forma constante.", progress: 20 },
+    { pillar: "cuerpo", ring: 1, title: "Entreno de fuerza", description: "Entrenamiento en el bloque protegido de la tarde.", progress: 0 },
+    { pillar: "cuerpo", ring: 1, title: "Descanso y cuidado", description: "Rutina fija de sueño y cuidado personal diario.", progress: 0 }
+  ];
+
+  // ====== UTILIDADES UI ======
+  const setSync = (txt) => { document.getElementById("sync-status").textContent = txt; };
+
+  // ====== AUTH ======
+  document.getElementById("login-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const errEl = document.getElementById("auth-error");
+    errEl.textContent = "";
+    const email = document.getElementById("login-email").value.trim();
+    const password = document.getElementById("login-password").value;
+    const { data, error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) {
+      errEl.textContent = error.message || "Error al iniciar sesión.";
+      return;
+    }
+    state.user = data.user;
+    showApp();
+    await loadYears();
+  });
+
+  document.getElementById("btn-logout").addEventListener("click", async () => {
+    await sb.auth.signOut();
+    state.user = null;
+    document.getElementById("app-header").classList.add("hidden");
+    document.getElementById("app-workspace").classList.add("hidden");
+    document.getElementById("auth-screen").classList.remove("hidden");
+  });
+
+  function showApp() {
+    document.getElementById("auth-screen").classList.add("hidden");
+    document.getElementById("app-header").classList.remove("hidden");
+    document.getElementById("app-workspace").classList.remove("hidden");
+  }
+
+  // ====== DATA LOADING ======
+  async function loadYears() {
+    setSync("Cargando...");
+    const { data, error } = await sb.from("years").select("*").order("year", { ascending: true });
+    if (error) { setSync("Error al cargar años"); return; }
+    state.years = data || [];
+    renderYearSelect();
+
+    if (state.years.length === 0) {
+      document.getElementById("empty-state").classList.remove("hidden");
+      document.getElementById("map-view").classList.add("hidden");
+      document.getElementById("cards-view").classList.add("hidden");
+      setSync("Sin datos");
+      return;
+    }
+    document.getElementById("empty-state").classList.add("hidden");
+    if (!state.currentYear) state.currentYear = state.years[0];
+    else state.currentYear = state.years.find(y => y.id === state.currentYear.id) || state.years[0];
+    document.getElementById("year-select").value = state.currentYear.id;
+    document.getElementById("metric-year-label").textContent = state.currentYear.year;
+    await loadYearData(state.currentYear.id);
+  }
+
+  async function loadYearData(yearId) {
+    setSync("Sincronizando...");
+    const { data: nodes, error } = await sb.from("nodes").select("*").eq("year_id", yearId).order("ring", { ascending: false });
+    if (error) { setSync("Error"); return; }
+    state.nodes = nodes || [];
+
+    const habitIds = state.nodes.filter(n => n.ring === 1).map(n => n.id);
+    state.logsToday = {};
+    if (habitIds.length > 0) {
+      const { data: logs } = await sb
+        .from("habit_logs")
+        .select("*")
+        .in("node_id", habitIds)
+        .eq("log_date", todayISO());
+      (logs || []).forEach(l => { state.logsToday[l.node_id] = !!l.completed; });
+    }
+    setSync("Sincronizado ✓");
+    renderAll();
+  }
+
+  function renderYearSelect() {
+    const sel = document.getElementById("year-select");
+    sel.innerHTML = "";
+    state.years.forEach(y => {
+      const opt = document.createElement("option");
+      opt.value = y.id;
+      opt.textContent = y.year;
+      sel.appendChild(opt);
+    });
+  }
+
+  document.getElementById("year-select").addEventListener("change", async (e) => {
+    const y = state.years.find(item => item.id === e.target.value);
+    if (!y) return;
+    state.currentYear = y;
+    state.selected = null;
+    document.getElementById("metric-year-label").textContent = y.year;
+    await loadYearData(y.id);
+    renderEditor();
+  });
+
+  // ====== SEED 2027 BUTTON ======
+  document.getElementById("btn-seed-2027").addEventListener("click", async () => {
+    setSync("Creando 2027...");
+    const { data: yData, error: yErr } = await sb.from("years").insert({
+      year: SEED_2027_CORE.year,
+      core_phrase: SEED_2027_CORE.core_phrase,
+      values_list: SEED_2027_CORE.values_list
+    }).select().single();
+    if (yErr) { alert("Error: " + yErr.message); return; }
+
+    const toInsert = SEED_2027_NODES.map(n => ({ ...n, year_id: yData.id }));
+    const { error: nErr } = await sb.from("nodes").insert(toInsert);
+    if (nErr) { alert("Error cargando nodos: " + nErr.message); return; }
+
+    state.currentYear = yData;
+    await loadYears();
+  });
+
+  // ====== CLONAR / NUEVO AÑO ======
+  document.getElementById("btn-new-year").addEventListener("click", async () => {
+    const defaultNext = state.years.length ? Math.max(...state.years.map(y => y.year)) + 1 : 2027;
+    const input = prompt("¿Qué año deseas crear? (Se clonarán el Núcleo y los hábitos/metas activas desde el año actual):", defaultNext);
+    if (!input) return;
+    const yearNum = parseInt(input, 10);
+    if (!yearNum || yearNum < 2025 || yearNum > 2100) return alert("Año inválido.");
+    if (state.years.some(y => y.year === yearNum)) return alert("Ese año ya existe.");
+
+    setSync("Creando " + yearNum + "...");
+    const baseCore = state.currentYear || SEED_2027_CORE;
+    const { data: newY, error } = await sb.from("years").insert({
+      year: yearNum,
+      core_phrase: baseCore.core_phrase,
+      values_list: baseCore.values_list
+    }).select().single();
+    if (error) return alert("Error: " + error.message);
+
+    if (state.nodes.length > 0) {
+      const cloned = state.nodes.map(n => ({
+        year_id: newY.id,
+        pillar: n.pillar,
+        ring: n.ring,
+        title: n.title,
+        description: n.description,
+        progress: n.ring === 2 ? 0 : n.progress,
+        status: "active"
+      }));
+      await sb.from("nodes").insert(cloned);
+    }
+    state.currentYear = newY;
+    await loadYears();
+  });
+
+  // ====== RENDER GENERAL ======
+  function renderAll() {
+    if (state.view === "map") {
+      document.getElementById("map-view").classList.remove("hidden");
+      document.getElementById("cards-view").classList.add("hidden");
+      renderMap();
+    } else {
+      document.getElementById("map-view").classList.add("hidden");
+      document.getElementById("cards-view").classList.remove("hidden");
+      renderCards();
+    }
+    renderMetrics();
+    renderEditor();
+  }
+
+  document.getElementById("view-map-btn").addEventListener("click", () => {
+    state.view = "map";
+    document.getElementById("view-map-btn").classList.add("active");
+    document.getElementById("view-cards-btn").classList.remove("active");
+    renderAll();
+  });
+  document.getElementById("view-cards-btn").addEventListener("click", () => {
+    state.view = "cards";
+    document.getElementById("view-cards-btn").classList.add("active");
+    document.getElementById("view-map-btn").classList.remove("active");
+    renderAll();
+  });
+
+  // ====== MAPA SVG ======
+  function renderMap() {
+    const svg = document.getElementById("ecosystem-map");
+    const cx = 350, cy = 350;
+    const ringR = { 1: 120, 2: 205, 3: 290 };
+    const pillarAngles = {
+      proposito: [-Math.PI + 0.14, -Math.PI / 2 - 0.14],
+      entorno:   [-Math.PI / 2 + 0.14, -0.14],
+      mente:     [0.14, Math.PI / 2 - 0.14],
+      cuerpo:    [Math.PI / 2 + 0.14, Math.PI - 0.14]
+    };
+
+    let html = `
+      <circle cx="${cx}" cy="${cy}" r="${ringR[3]}" fill="none" stroke="#DCE2E8" stroke-width="1.2"/>
+      <circle cx="${cx}" cy="${cy}" r="${ringR[2]}" fill="none" stroke="#DCE2E8" stroke-width="1.2"/>
+      <circle cx="${cx}" cy="${cy}" r="${ringR[1]}" fill="none" stroke="#DCE2E8" stroke-width="1.2"/>
+      <line x1="40" y1="${cy}" x2="660" y2="${cy}" stroke="#E6EBF0" stroke-width="1"/>
+      <line x1="${cx}" y1="40" x2="${cx}" y2="660" stroke="#E6EBF0" stroke-width="1"/>
+      <text x="150" y="34" font-size="11" font-weight="700" fill="${PILLARS.proposito.color}" text-anchor="middle">PROPÓSITO</text>
+      <text x="550" y="34" font-size="11" font-weight="700" fill="${PILLARS.entorno.color}" text-anchor="middle">ENTORNO</text>
+      <text x="550" y="676" font-size="11" font-weight="700" fill="${PILLARS.mente.color}" text-anchor="middle">MENTE</text>
+      <text x="150" y="676" font-size="11" font-weight="700" fill="${PILLARS.cuerpo.color}" text-anchor="middle">CUERPO</text>
+    `;
+
+    // Posiciones
+    const coords = {};
+    Object.keys(PILLARS).forEach(pillar => {
+      const [aStart, aEnd] = pillarAngles[pillar];
+      [1, 2, 3].forEach(ring => {
+        const list = state.nodes.filter(n => n.pillar === pillar && n.ring === ring);
+        list.forEach((n, idx) => {
+          const t = list.length === 1 ? 0.5 : idx / (list.length - 1);
+          const ang = aStart + (aEnd - aStart) * t;
+          coords[n.id] = { x: cx + ringR[ring] * Math.cos(ang), y: cy + ringR[ring] * Math.sin(ang) };
+        });
+      });
+    });
+
+    // Hilos hacia el centro
+    state.nodes.forEach(n => {
+      const p = coords[n.id];
+      const active = state.selected?.type === "node" && state.selected.id === n.id;
+      html += `<line class="conn-line ${active ? 'highlight' : ''}" x1="${cx}" y1="${cy}" x2="${p.x}" y2="${p.y}" />`;
+    });
+
+    // Núcleo
+    html += `
+      <g class="node-circle" onclick="selectCore()">
+        <circle cx="${cx}" cy="${cy}" r="56" fill="#1F2D3D"/>
+        <text x="${cx}" y="${cy - 4}" fill="#FFFFFF" font-size="12" font-weight="700" text-anchor="middle">EL NÚCLEO</text>
+        <text x="${cx}" y="${cy + 14}" fill="#DCE2E8" font-size="10" text-anchor="middle">${state.currentYear ? state.currentYear.year : ''}</text>
+      </g>
+    `;
+
+    // Nodos
+    state.nodes.forEach(n => {
+      const p = coords[n.id];
+      const col = PILLARS[n.pillar].color;
+      const doneToday = n.ring === 1 && !!state.logsToday[n.id];
+      const isSelected = state.selected?.type === "node" && state.selected.id === n.id;
+      const r = n.ring === 3 ? 20 : n.ring === 2 ? 15 : 12;
+      const short = n.title.length > 16 ? n.title.slice(0, 15) + "…" : n.title;
+      html += `
+        <g class="node-circle" onclick="selectNode('${n.id}')">
+          <circle cx="${p.x}" cy="${p.y}" r="${r}" fill="${doneToday ? '#2E7D32' : col}" stroke="${isSelected ? '#000' : '#FFFFFF'}" stroke-width="${isSelected ? 3 : 2}" />
+          ${n.ring === 2 ? `<text x="${p.x}" y="${p.y + 3.5}" fill="#FFF" font-size="8.5" font-weight="700" text-anchor="middle">${n.progress}%</text>` : ''}
+          ${doneToday ? `<text x="${p.x}" y="${p.y + 3.5}" fill="#FFF" font-size="10" font-weight="700" text-anchor="middle">✓</text>` : ''}
+          <text class="node-label" x="${p.x}" y="${p.y + r + 12}">${short}</text>
+        </g>
+      `;
+    });
+
+    svg.innerHTML = html;
+  }
+
+  // ====== VISTA TARJETAS ======
+  function renderCards() {
+    const grid = document.getElementById("cards-view");
+    grid.innerHTML = Object.keys(PILLARS).map(pk => {
+      const p = PILLARS[pk];
+      let body = "";
+      [3, 2, 1].forEach(ring => {
+        const list = state.nodes.filter(n => n.pillar === pk && n.ring === ring);
+        if (!list.length) return;
+        body += `<div class="ring-group-title">${RING_LABELS[ring]}</div>`;
+        list.forEach(n => {
+          const done = n.ring === 1 && !!state.logsToday[n.id];
+          body += `
+            <div class="node-card" onclick="selectNode('${n.id}')">
+              <div class="node-card-top">
+                <div class="node-card-title">${n.title}</div>
+                ${n.ring === 1 ? `<span class="status-pill">${done ? '✓ Hoy' : 'Pendiente'}</span>` : ''}
+                ${n.ring === 2 ? `<span class="status-pill">${n.progress}%</span>` : ''}
+              </div>
+              <div class="node-card-meta">${n.description || ''}</div>
+              ${n.ring === 2 ? `<div class="mini-bar"><div style="width:${n.progress}%;background:${p.color}"></div></div>` : ''}
+            </div>
+          `;
+        });
+      });
+      return `
+        <div class="pillar-col">
+          <div class="pillar-head" style="background:${p.color}">${p.label}<span>${state.nodes.filter(n => n.pillar === pk).length}</span></div>
+          <div class="pillar-body">${body}</div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  // ====== MÉTRICAS ======
+  function renderMetrics() {
+    const habits = state.nodes.filter(n => n.ring === 1);
+    const doneHabits = habits.filter(n => state.logsToday[n.id]).length;
+    const hPct = habits.length ? Math.round((doneHabits / habits.length) * 100) : 0;
+
+    const actions = state.nodes.filter(n => n.ring === 2);
+    const aPct = actions.length ? Math.round(actions.reduce((s, n) => s + (n.progress || 0), 0) / actions.length) : 0;
+
+    document.getElementById("m-habits").textContent = `${hPct}% (${doneHabits}/${habits.length})`;
+    document.getElementById("bar-habits").style.width = `${hPct}%`;
+    document.getElementById("m-actions").textContent = `${aPct}%`;
+    document.getElementById("bar-actions").style.width = `${aPct}%`;
+
+    const pm = document.getElementById("pillar-metrics");
+    pm.innerHTML = Object.keys(PILLARS).map(pk => {
+      const pActions = actions.filter(n => n.pillar === pk);
+      const pct = pActions.length ? Math.round(pActions.reduce((s, n) => s + n.progress, 0) / pActions.length) : 0;
+      return `
+        <div class="metric-row" style="margin-bottom:6px">
+          <div class="metric-head"><span>${PILLARS[pk].label}</span><span>${pct}%</span></div>
+          <div class="bar" style="height:5px"><div class="bar-fill" style="width:${pct}%;background:${PILLARS[pk].color}"></div></div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  // ====== EDITOR ======
+  window.selectCore = () => { state.selected = { type: "core" }; renderEditor(); renderMap(); };
+  window.selectNode = (id) => { state.selected = { type: "node", id }; renderEditor(); renderMap(); };
+
+  function renderEditor() {
+    const titleEl = document.getElementById("editor-title");
+    const bodyEl = document.getElementById("editor-content");
+    if (!state.selected) return;
+
+    if (state.selected.type === "core" && state.currentYear) {
+      titleEl.textContent = `El Núcleo (${state.currentYear.year})`;
+      bodyEl.innerHTML = `
+        <div class="field">
+          <label>Propósito / Frase central</label>
+          <textarea id="core-phrase" rows="4">${state.currentYear.core_phrase || ''}</textarea>
+        </div>
+        <div class="field">
+          <label>Valores clave (separados por coma)</label>
+          <input type="text" id="core-values" value="${(state.currentYear.values_list || []).join(', ')}" />
+        </div>
+        <button class="btn btn-primary" onclick="saveCore()">Guardar Núcleo</button>
+      `;
+      return;
+    }
+
+    const n = state.nodes.find(x => x.id === state.selected.id);
+    if (!n) return;
+    const done = !!state.logsToday[n.id];
+    titleEl.textContent = "Editar Nodo";
+    bodyEl.innerHTML = `
+      <div class="field">
+        <label>Título</label>
+        <input type="text" id="n-title" value="${n.title.replace(/"/g, '&quot;')}" />
+      </div>
+      <div class="field">
+        <label>Descripción</label>
+        <textarea id="n-desc" rows="3">${n.description || ''}</textarea>
+      </div>
+      <div class="field">
+        <label>Pilar</label>
+        <select id="n-pillar">
+          ${Object.keys(PILLARS).map(k => `<option value="${k}" ${n.pillar === k ? 'selected' : ''}>${PILLARS[k].label}</option>`).join('')}
+        </select>
+      </div>
+      <div class="field">
+        <label>Anillo</label>
+        <select id="n-ring">
+          <option value="1" ${n.ring === 1 ? 'selected' : ''}>1 · Raíces (Hábito diario)</option>
+          <option value="2" ${n.ring === 2 ? 'selected' : ''}>2 · Acciones</option>
+          <option value="3" ${n.ring === 3 ? 'selected' : ''}>3 · Horizontes</option>
+        </select>
+      </div>
+      ${n.ring === 1 ? `
+        <div class="field">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--text);">
+            <input type="checkbox" id="n-done-today" ${done ? 'checked' : ''} style="width:auto;" onchange="toggleHabitToday('${n.id}', this.checked)" />
+            Marcar hábito completado hoy (${todayISO()})
+          </label>
+        </div>
+      ` : ''}
+      ${n.ring === 2 ? `
+        <div class="field">
+          <label>Avance: <strong id="n-prog-val">${n.progress}%</strong></label>
+          <input type="range" id="n-progress" min="0" max="100" value="${n.progress}" oninput="document.getElementById('n-prog-val').textContent=this.value+'%'" />
+        </div>
+      ` : ''}
+      <div class="btn-row">
+        <button class="btn btn-primary" style="flex:1" onclick="saveNode('${n.id}')">Guardar</button>
+        <button class="btn btn-danger" onclick="deleteNode('${n.id}')">Eliminar</button>
+      </div>
+    `;
+  }
+
+  window.saveCore = async () => {
+    setSync("Guardando...");
+    const phrase = document.getElementById("core-phrase").value.trim();
+    const values = document.getElementById("core-values").value.split(",").map(s => s.trim()).filter(Boolean);
+    const { error } = await sb.from("years").update({ core_phrase: phrase, values_list: values }).eq("id", state.currentYear.id);
+    if (error) return alert("Error: " + error.message);
+    state.currentYear.core_phrase = phrase;
+    state.currentYear.values_list = values;
+    setSync("Sincronizado ✓");
+  };
+
+  window.saveNode = async (id) => {
+    setSync("Guardando...");
+    const ring = parseInt(document.getElementById("n-ring").value, 10);
+    const progEl = document.getElementById("n-progress");
+    const payload = {
+      title: document.getElementById("n-title").value.trim(),
+      description: document.getElementById("n-desc").value.trim(),
+      pillar: document.getElementById("n-pillar").value,
+      ring,
+      progress: progEl ? parseInt(progEl.value, 10) : 0
+    };
+    const { error } = await sb.from("nodes").update(payload).eq("id", id);
+    if (error) return alert("Error: " + error.message);
+    await loadYearData(state.currentYear.id);
+  };
+
+  window.toggleHabitToday = async (nodeId, completed) => {
+    setSync("Guardando...");
+    const { error } = await sb.from("habit_logs").upsert(
+      { node_id: nodeId, log_date: todayISO(), completed },
+      { onConflict: "node_id,log_date" }
+    );
+    if (error) return alert("Error: " + error.message);
+    state.logsToday[nodeId] = completed;
+    setSync("Sincronizado ✓");
+    renderAll();
+  };
+
+  window.deleteNode = async (id) => {
+    if (!confirm("¿Eliminar este nodo?")) return;
+    setSync("Eliminando...");
+    const { error } = await sb.from("nodes").delete().eq("id", id);
+    if (error) return alert("Error: " + error.message);
+    state.selected = null;
+    await loadYearData(state.currentYear.id);
+  };
+
+  document.getElementById("btn-add-node").addEventListener("click", async () => {
+    if (!state.currentYear) return;
+    const title = prompt("Título del nuevo nodo:");
+    if (!title) return;
+    const { data, error } = await sb.from("nodes").insert({
+      year_id: state.currentYear.id,
+      pillar: "proposito",
+      ring: 2,
+      title: title.trim(),
+      description: "",
+      progress: 0
+    }).select().single();
+    if (error) return alert("Error: " + error.message);
+    state.selected = { type: "node", id: data.id };
+    await loadYearData(state.currentYear.id);
+  });
+
+  document.getElementById("btn-export").addEventListener("click", () => {
+    const blob = new Blob([JSON.stringify({ year: state.currentYear, nodes: state.nodes, logsToday: state.logsToday }, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `ecosistema_${state.currentYear ? state.currentYear.year : 'backup'}.json`;
+    a.click();
+  });
+
+  // ====== AUTO-LOGIN SI YA HAY SESIÓN ======
+  (async () => {
+    const { data } = await sb.auth.getSession();
+    if (data?.session?.user) {
+      state.user = data.session.user;
+      showApp();
+      await loadYears();
+    }
+  })();
+</script>
+</body>
+</html>
